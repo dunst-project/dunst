@@ -102,7 +102,7 @@ For maintainers: The extra workflow (which contains FreeBSD) can be run by comme
         - Append `()` to function names and prepend variables with `#` to properly reference them in the docs
 - Add comments to all functions and methods
 - Markdown inside the comments is allowed and also desired
-- Add the comments to the prototype. Doxygen will merge the protoype and implementation documentation anyways.
+- Add the comments to the prototype. Doxygen will merge the prototype and implementation documentation anyways.
   Except for **static** methods, add the documentation header to the implementation and *not to the prototype*.
 - Member documentation should happen with `/**<` and should span to the right side of the member
 - Test files that have the same name as a file in src/\* can include the
@@ -135,7 +135,7 @@ For logging, there are printf-like macros `LOG_(E|C|W|M|I|D)`.
         - Important info, which informs about the state.
         - e.g.: An empty notification does get removed immediately.
 - `LOG_I` (INFO):
-        - Mostly unneccessary info, but important to debug (as the user) some use cases.
+        - Mostly unnecessary info, but important to debug (as the user) some use cases.
 - `LOG_D` (DEBUG):
         - Only important during development or tracing some bugs (as the developer).
 
