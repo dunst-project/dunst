@@ -153,6 +153,39 @@ TEST test_layout_from_notification_no_icon(void)
         PASS();
 }
 
+static const struct screen_info *wide_dummy_screen(void)
+{
+        static const struct screen_info screen = { .w = 1920, .dpi = 96 };
+        return &screen;
+}
+
+TEST test_calculate_dimensions_width_adds_two_frames(void)
+{
+        const struct length original_width = settings.width;
+        const int original_frame_width = settings.frame_width;
+        const struct output *original_output = output;
+        struct output wide_output = dummy_output;
+        wide_output.get_active_screen = wide_dummy_screen;
+        output = &wide_output;
+
+        settings.width = (struct length){ 435, 435 };
+        settings.frame_width = 2;
+        struct notification *n = test_notification("test", 10);
+        n->text_to_render = g_strdup("Fixed-width notification");
+        struct colored_layout *cl = layout_from_notification(c, n);
+        GSList *layouts = g_slist_prepend(NULL, cl);
+        struct dimensions dim = calculate_dimensions(layouts);
+
+        g_slist_free_full(layouts, free_colored_layout);
+        notification_unref(n);
+        settings.width = original_width;
+        settings.frame_width = original_frame_width;
+        output = original_output;
+
+        ASSERT_EQ(439, dim.w);
+        PASS();
+}
+
 TEST test_calculate_dimensions_height_no_gaps(void)
 {
         struct length original_height = settings.height;
@@ -386,6 +419,7 @@ SUITE(suite_draw)
                         RUN_TEST(test_layout_from_notification);
                         RUN_TEST(test_layout_from_notification_icon_off);
                         RUN_TEST(test_layout_from_notification_no_icon);
+                        RUN_TEST(test_calculate_dimensions_width_adds_two_frames);
                         RUN_TEST(test_calculate_dimensions_height_no_gaps);
                         RUN_TEST(test_calculate_dimensions_height_gaps);
                         RUN_TEST(test_calculate_dimensions_height_min);
