@@ -102,7 +102,7 @@ any negative signs)
 
 The width of the notification window in pixels. This can be a single number to
 specify a constant width or two numbers for the minimum and maximum width. The
-notification will expand from the minimum width as neccesary.
+notification will expand from the minimum width as necessary.
 
 Examples:
 
@@ -110,7 +110,7 @@ Examples:
     width = (0, 300) # width between 0 and 300
 
 When setting a width bigger than the screen, dunst will clamp the width to the
-screen width. So if you want the notifcation to stretch the entire screen
+screen width. So if you want the notification to stretch the entire screen
 dynamically, you may set the width to a high enough number, which none of your
 screens exceed (e.g. 10000).
 
@@ -118,14 +118,14 @@ screens exceed (e.g. 10000).
 
 The height of each notification in pixels. This can be a single number to
 specify a constant height or two numbers for the minimum and maximum width. The
-notification will expand from the minimum height as neccesary.
+notification will expand from the minimum height as necessary.
 
 Examples:
 
     height = (300, 300) # constant height of 300
     height = (0, 300)   # height between 0 and 300
 
-Note that unlike width, different notifications can have diffrent height values.
+Note that unlike width, different notifications can have different height values.
 
 Dunst v1.11 and older do not support a dynamic height and B<height> accepts a
 single value whose behaviour is equivalent to (0, value). A single value is
@@ -481,7 +481,7 @@ ACTIONS below for further details.
 Can be set to a colon-separated list of paths to search for icons to use with
 notifications.
 
-Dunst doens't search outside of these direcories. For a recursive icon lookup
+Dunst doesn't search outside of these directories. For a recursive icon lookup
 system, see B<enable_recursive_icon_lookup>. This new system will eventually
 replace icon_path search.
 
@@ -693,7 +693,7 @@ Specifies the keyboard shortcut that opens the context menu.
 
 The urgency sections work in a similar way to rules and can be used to specify
 attributes for the different urgency levels of notifications (low, normal,
-critical). Currently only the background, foreground, hightlight, timeout,
+critical). Currently only the background, foreground, highlight, timeout,
 frame_color and icon attributes can be modified.
 
 The urgency sections are urgency_low, urgency_normal, urgency_critical for low,
@@ -1139,7 +1139,7 @@ B<DUNST_URGENCY>, B<DUNST_ID>, B<DUNST_PROGRESS>, B<DUNST_CATEGORY>,
 B<DUNST_STACK_TAG>, B<DUNST_URLS>, B<DUNST_TIMEOUT>, B<DUNST_TIMESTAMP>,
 and B<DUNST_DESKTOP_ENTRY>.
 
-Another, less recommended way to get notifcations details from a script is via
+Another, less recommended way to get notifications details from a script is via
 command line parameters. These are passed to the script in the following order:
 B<appname>, B<summary>, B<body>, B<icon_path>, B<urgency>.
 
