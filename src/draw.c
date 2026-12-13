@@ -350,7 +350,7 @@ static struct dimensions calculate_dimensions(GSList *layouts)
                 struct dimensions n_dim = calculate_notification_dimensions(cl, scale);
                 dim.h += n_dim.h;
                 LOG_D("Notification dimensions %ix%i", n_dim.w, n_dim.h);
-                dim.w = MAX(dim.w, n_dim.w + settings.frame_width);
+                dim.w = MAX(dim.w, n_dim.w);
         }
 
         dim.w += 2 * settings.frame_width;
