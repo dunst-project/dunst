@@ -56,8 +56,9 @@ int load_icon_theme(char *name);
 void add_default_theme(int theme_index);
 
 /**
- * Find icon of specified size in selected theme. This function will not return
- * icons that cannot be scaled to @p size according to index.theme.
+ * Find icon of specified size in selected theme. If the theme only has the icon
+ * in sizes that cannot be scaled to @p size according to index.theme, the
+ * closest size is returned.
  *
  * @param name         Name of the icon or full path to it.
  * @param theme_index  Index of the theme to use.
@@ -70,10 +71,8 @@ char *find_icon_in_theme(const char *name, int theme_index, int size);
 void set_default_theme(int theme_index);
 
 /**
- * Find icon of specified size in the default theme or an inherited theme. This
- * function will not return icons that cannot be scaled to @p size according to
- * index.theme.
-
+ * Find icon of specified size in the default theme or an inherited theme. The
+ * first theme that has the icon is used, see #find_icon_in_theme.
  *
  * @param name Name of the icon or full path to it.
  * @param size Size of the icon.

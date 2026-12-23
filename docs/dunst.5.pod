@@ -959,8 +959,9 @@ If the icon is larger than or equal to the specified value it won't be affected.
 If it's smaller then it will be scaled up so that the smaller axis is equivalent
 to the specified size.
 
-When using recursive icon lookup (see B<enable_recursive_icon_lookup>), all
-icons from a theme will be this size.
+When using recursive icon lookup (see B<enable_recursive_icon_lookup>), icons
+from a theme are looked up at this size. If the theme doesn't have the icon in
+this size, the closest one is used.
 
 If B<icon_position> is set to off, this setting is ignored.
 
