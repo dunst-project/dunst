@@ -10,6 +10,7 @@
 
 #include <glib.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <unistd.h>
 #include <assert.h>
 
@@ -246,44 +247,83 @@ void add_default_theme(int theme_index) {
         default_themes_index[default_themes_count - 1] = theme_index;
 }
 
-// see icon-lookup.h
-char *find_icon_in_theme(const char *name, int theme_index, int size) {
-        struct icon_theme *theme = &icon_themes[theme_index];
-        LOG_D("Finding icon %s in theme %s", STR_NN(name), STR_NN(theme->name));
-        for (int i = 0; i < theme->dirs_count; i++) {
-                bool match_size = false;
-                struct icon_theme_dir dir = theme->dirs[i];
-                switch (dir.type) {
-                        case THEME_DIR_FIXED:
-                                match_size = dir.size == size;
-                                break;
+/**
+ * Calculate how far a size is from the sizes that a theme directory supports.
+ *
+ * @param dir  The theme directory
+ * @param size The requested icon size
+ * @return The difference between the sizes
+ * @retval 0 if the directory supports the size
+ */
+static int icon_theme_dir_size_distance(const struct icon_theme_dir *dir, int size) {
+        if (dir->type == THEME_DIR_SCALABLE) {
+                if (size < dir->min_size)
+                        return dir->min_size - size;
+                if (size > dir->max_size)
+                        return size - dir->max_size;
+                return 0;
+        }
 
-                        case THEME_DIR_SCALABLE:
-                                match_size = dir.min_size <= size && dir.max_size >= size;
-                                break;
+        if (dir->type == THEME_DIR_THRESHOLD
+                        && (float)dir->size / dir->threshold <= size
+                        && dir->size * dir->threshold >= size)
+                return 0;
 
-                        case THEME_DIR_THRESHOLD:
-                                match_size = (float)dir.size / dir.threshold <= size
-                                        && dir.size * dir.threshold >= size;
-                                break;
-                }
-                if (match_size) {
-                        const char *suffixes[] = { ".svg", ".svgz", ".png", ".xpm", NULL };
-                        for (const char **suf = suffixes; *suf; suf++) {
-                                char *name_with_extension = g_strconcat(name, *suf, NULL);
-                                char *icon = g_build_filename(theme->location, theme->subdir_theme,
-                                                dir.name, name_with_extension,
-                                                NULL);
-                                if (is_readable_file(icon)) {
-                                        g_free(name_with_extension);
-                                        return icon;
-                                }
-                                g_free(name_with_extension);
-                                g_free(icon);
-                        }
-                }
+        return abs(dir->size - size);
+}
+
+/**
+ * Find an icon in a single directory of a theme, regardless of its size.
+ *
+ * @param theme The theme that contains the directory
+ * @param dir   The directory to search
+ * @param name  Name of the icon
+ * @return The full path to the icon
+ * @retval NULL if the icon cannot be found or is not readable.
+ */
+static char *find_icon_in_theme_dir(const struct icon_theme *theme, const struct icon_theme_dir *dir, const char *name) {
+        const char *suffixes[] = { ".svg", ".svgz", ".png", ".xpm", NULL };
+        for (const char **suf = suffixes; *suf; suf++) {
+                char *name_with_extension = g_strconcat(name, *suf, NULL);
+                char *icon = g_build_filename(theme->location, theme->subdir_theme,
+                                dir->name, name_with_extension,
+                                NULL);
+                g_free(name_with_extension);
+                if (is_readable_file(icon))
+                        return icon;
+                g_free(icon);
         }
         return NULL;
+}
+
+// see icon-lookup.h
+char *find_icon_in_theme(const char *name, int theme_index, int size) {
+        const struct icon_theme *theme = &icon_themes[theme_index];
+        LOG_D("Finding icon %s in theme %s", STR_NN(name), STR_NN(theme->name));
+
+        for (int i = 0; i < theme->dirs_count; i++) {
+                if (icon_theme_dir_size_distance(&theme->dirs[i], size) != 0)
+                        continue;
+                char *icon = find_icon_in_theme_dir(theme, &theme->dirs[i], name);
+                if (icon)
+                        return icon;
+        }
+
+        // No directory supports this size, so use the closest one that has the icon
+        char *closest = NULL;
+        int closest_distance = 0;
+        for (int i = 0; i < theme->dirs_count; i++) {
+                int distance = icon_theme_dir_size_distance(&theme->dirs[i], size);
+                if (distance == 0 || (closest && distance >= closest_distance))
+                        continue;
+                char *icon = find_icon_in_theme_dir(theme, &theme->dirs[i], name);
+                if (icon) {
+                        g_free(closest);
+                        closest = icon;
+                        closest_distance = distance;
+                }
+        }
+        return closest;
 }
 
 char *find_icon_in_theme_with_inherit(const char *name, int theme_index, int size) {

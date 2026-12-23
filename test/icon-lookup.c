@@ -46,6 +46,18 @@ TEST test_find_icon(void)
         PASS();
 }
 
+TEST test_find_icon_closest_size(void)
+{
+        setup_test_theme();
+        // sizes that no directory with the icon supports
+        find_icon_test("edit", 128, "32x32", "actions", "edit.png");
+        find_icon_test("preferences", 4, "16x16", "apps", "preferences.png");
+        find_icon_test("preferences", 48, "32x32", "apps", "preferences.png");
+        ASSERT_FALSE(find_icon_path("does-not-exist", 48));
+        free_all_themes();
+        PASS();
+}
+
 TEST test_new_icon_overrides_raw_icon(void) {
         setup_test_theme();
 
@@ -145,6 +157,7 @@ SUITE (suite_icon_lookup)
 {
         RUN_TEST(test_load_theme_from_dir);
         RUN_TEST(test_find_icon);
+        RUN_TEST(test_find_icon_closest_size);
         RUN_TEST(test_new_icon_overrides_raw_icon);
         bool bench = false;
         if (bench) {
