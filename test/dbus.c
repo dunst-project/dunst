@@ -1041,6 +1041,31 @@ TEST test_dbus_notify_colors(void)
         PASS();
 }
 
+TEST test_dbus_notify_highlight_array(const char *const *colors, size_t length)
+{
+        struct notification *n;
+        struct dbus_notification *n_dbus = dbus_notification_new();
+        n_dbus->app_name = "dunstteststack";
+        n_dbus->app_icon = "NONE";
+        n_dbus->summary = "test_dbus_notify_highlight_array";
+        n_dbus->body = "Summary of it";
+        g_hash_table_insert(n_dbus->hints,
+                            g_strdup("hlcolor"),
+                            g_variant_ref_sink(g_variant_new_strv(colors, -1)));
+
+        guint id;
+        ASSERT(dbus_notification_fire(n_dbus, &id));
+        ASSERT(id != 0);
+
+        n = queues_debug_find_notification_by_id(id);
+        ASSERT(n);
+        ASSERT_EQ(n->colors.highlight->length, length);
+
+        dbus_notification_free(n_dbus);
+
+        PASS();
+}
+
 TEST test_hint_transient(void)
 {
         static char msg[50];
@@ -1842,6 +1867,13 @@ gpointer run_threaded_tests(gpointer data)
         RUN_TEST(test_hint_urgency);
         RUN_TEST(test_hint_raw_image);
         RUN_TEST(test_dbus_notify_colors);
+        const char *const highlight_valid[] = { "#ff0000", "#00ff00", "#0000ff", NULL };
+        const char *const highlight_invalid[] = { "#ff0000", "not a color", NULL };
+        const char *const highlight_empty[] = { NULL };
+        RUN_TESTp(test_dbus_notify_highlight_array, highlight_valid, 3);
+        // Invalid and empty arrays are ignored
+        RUN_TESTp(test_dbus_notify_highlight_array, highlight_invalid, settings.colors_norm.highlight->length);
+        RUN_TESTp(test_dbus_notify_highlight_array, highlight_empty, settings.colors_norm.highlight->length);
         RUN_TESTp(test_server_caps, MARKUP_FULL);
         RUN_TESTp(test_server_caps, MARKUP_STRIP);
         RUN_TESTp(test_server_caps, MARKUP_NO);

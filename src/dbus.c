@@ -902,25 +902,25 @@ static struct notification *dbus_message_to_notification(const gchar *sender, GV
         }
 
         if ((dict_value = g_variant_lookup_value(hints, "hlcolor", G_VARIANT_TYPE_STRING_ARRAY))) {
-                char **cols = (char **)g_variant_get_strv(dict_value, NULL);
-                size_t length = g_strv_length(cols);
-                struct gradient *grad = gradient_alloc(length);
+                const char **cols = g_variant_get_strv(dict_value, NULL);
+                size_t length = g_strv_length((char **)cols);
+                struct gradient *grad = gradient_alloc(length); // NULL for an empty array
+                bool valid = grad != NULL;
 
-                for (size_t i = 0; i < length; i++) {
-                        if (!string_parse_color(cols[i], &grad->colors[i])) {
-                                g_free(grad);
-                                goto end;
-                        }
+                for (size_t i = 0; valid && i < length; i++)
+                        valid = string_parse_color(cols[i], &grad->colors[i]);
+
+                if (valid) {
+                        gradient_pattern(grad);
+
+                        notification_keep_original(n);
+                        if (!GRADIENT_VALID(n->original->highlight)) n->original->highlight = gradient_acquire(n->colors.highlight);
+                        gradient_release(n->colors.highlight);
+                        n->colors.highlight = gradient_acquire(grad);
                 }
 
-                gradient_pattern(grad);
-
-                notification_keep_original(n);
-                if (!GRADIENT_VALID(n->original->highlight)) n->original->highlight = gradient_acquire(n->colors.highlight);
-                gradient_release(n->colors.highlight);
-                n->colors.highlight = gradient_acquire(grad);
-
-end:
+                gradient_release(grad);
+                g_free(cols); // the strv is only a shallow copy
                 g_variant_unref(dict_value);
         } else if ((dict_value = g_variant_lookup_value(hints, "hlcolor", G_VARIANT_TYPE_STRING))) {
                 struct color c;
@@ -932,7 +932,7 @@ end:
                         notification_keep_original(n);
                         if (!GRADIENT_VALID(n->original->highlight)) n->original->highlight = gradient_acquire(n->colors.highlight);
                         gradient_release(n->colors.highlight);
-                        n->colors.highlight = gradient_acquire(grad);
+                        n->colors.highlight = grad;
                 }
                 g_variant_unref(dict_value);
         }
