@@ -803,7 +803,10 @@ const struct screen_info* wl_get_active_screen(void) {
         scr.dpi = wl_get_scale() * 96;
 
         struct dunst_output *current_output = get_configured_output();
-        if (current_output != NULL) {
+        // A new output has no size until its first mode event arrives. Until
+        // then keep the last known size (or the default above), as a width of 0
+        // would give us an invalid buffer size.
+        if (current_output != NULL && current_output->width > 0 && current_output->height > 0) {
                 scr.w = current_output->width;
                 scr.h = current_output->height;
                 return &scr;
