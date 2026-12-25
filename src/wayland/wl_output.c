@@ -31,8 +31,6 @@ static void output_handle_scale(void *data, struct wl_output *wl_output,
                 int32_t factor) {
         struct dunst_output *output = data;
         output->scale = factor;
-
-        wake_up();
 }
 
 #ifdef WL_OUTPUT_NAME_SINCE_VERSION
@@ -49,7 +47,9 @@ static void output_handle_description(void *data, struct wl_output *output, cons
 #endif
 
 static void output_listener_done_handler(void *data, struct wl_output *output) {
-        // do nothing
+        // Redraw only now that all the properties are known: some compositors
+        // send the scale before the mode, others after it.
+        wake_up();
 }
 
 static const struct wl_output_listener output_listener = {
