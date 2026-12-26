@@ -409,6 +409,65 @@ TEST test_layout_render_gaps(void)
         PASS();
 }
 
+// Stack notifications without frame and look for pixels which are neither background nor separator
+TEST test_render_background_no_frame_scaled(double scale, int corner_radius)
+{
+        const int original_frame_width = settings.frame_width;
+        const int original_separator_height = settings.separator_height;
+        const struct separator_color_data original_sep_color = settings.sep_color;
+        const int count = 11, width = 40, height = 37;
+
+        settings.frame_width = 0;
+        settings.separator_height = 6;
+        settings.sep_color.type = SEP_CUSTOM;
+        settings.sep_color.color = (struct color){ 0, 0, 1, 1 };
+
+        struct notification *n = test_notification("test", 10);
+        n->text_to_render = g_strdup("");
+        n->colors.frame = (struct color){ 1, 0, 0, 1 };
+        n->colors.bg = (struct color){ 0, 1, 0, 1 };
+        struct colored_layout *cl = layout_from_notification(c, n);
+
+        const int total_height = count * height + (count - 1) * settings.separator_height;
+        const int image_height = round(total_height * scale);
+        cairo_surface_t *srf = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, round(width * scale), image_height);
+
+        int y = 0;
+        for (int i = 0; i < count; i++) {
+                enum corner_pos corners = C_NONE;
+                if (i == 0)
+                        corners |= C_TOP | _C_FIRST;
+                if (i == count - 1)
+                        corners |= C_BOT | _C_LAST;
+
+                cairo_surface_t *content = render_background(srf, cl, cl, y, width, height, corner_radius, corners, NULL, scale);
+                cairo_surface_destroy(content);
+                y += height + settings.separator_height;
+        }
+
+        // Check the middle column, it's not affected by the corners
+        cairo_surface_flush(srf);
+        const unsigned char *data = cairo_image_surface_get_data(srf);
+        const int stride = cairo_image_surface_get_stride(srf);
+        const int column = cairo_image_surface_get_width(srf) / 2;
+        int wrong_pixels = 0;
+        for (int row = 0; row < image_height; row++) {
+                uint32_t pixel = ((const uint32_t *)(data + row * stride))[column];
+                if (pixel != 0xff00ff00 && pixel != 0xff0000ff)
+                        wrong_pixels++;
+        }
+
+        cairo_surface_destroy(srf);
+        free_colored_layout(cl);
+        notification_unref(n);
+        settings.frame_width = original_frame_width;
+        settings.separator_height = original_separator_height;
+        settings.sep_color = original_sep_color;
+
+        ASSERT_EQ(0, wrong_pixels);
+        PASS();
+}
+
 SUITE(suite_draw)
 {
         output = &dummy_output;
@@ -426,4 +485,10 @@ SUITE(suite_draw)
                         RUN_TEST(test_layout_render_no_gaps);
                         RUN_TEST(test_layout_render_gaps);
         });
+
+        const double scales[] = { 1, 1.1, 1.25, 1.33, 1.5, 1.75, 2 };
+        for (size_t i = 0; i < G_N_ELEMENTS(scales); i++) {
+                RUN_TESTp(test_render_background_no_frame_scaled, scales[i], 0);
+                RUN_TESTp(test_render_background_no_frame_scaled, scales[i], 8);
+        }
 }

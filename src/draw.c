@@ -705,6 +705,23 @@ void draw_rounded_rect(cairo_t *c, float x, float y, int width, int height, int 
         cairo_close_path(c);
 }
 
+/**
+ * Create a path for one part of the notification background, aligned to the pixel grid.
+ *
+ * The edges get scaled and rounded instead of the size. This way parts that share an
+ * edge also share it after scaling, without leaving a gap or overlapping.
+ */
+static void draw_background_rect(cairo_t *c, int x, int y, int width, int height, int corner_radius, double scale, enum corner_pos corners)
+{
+        int left = round(x * scale);
+        int top = round(y * scale);
+        int right = round((x + width) * scale);
+        int bottom = round((y + height) * scale);
+
+        // The coordinates are already scaled here
+        draw_rounded_rect(c, left, top, right - left, bottom - top, round(corner_radius * scale), 1, corners);
+}
+
 static cairo_surface_t *render_background(cairo_surface_t *srf,
                                           struct colored_layout *cl,
                                           struct colored_layout *cl_next,
@@ -734,7 +751,7 @@ static cairo_surface_t *render_background(cairo_surface_t *srf,
         else
                 height += settings.separator_height;
 
-        draw_rounded_rect(c, x, y, width, height, corner_radius, scale, corners);
+        draw_background_rect(c, x, y, width, height, corner_radius, scale, corners);
 
         /* adding frame */
         x += settings.frame_width;
@@ -752,11 +769,11 @@ static cairo_surface_t *render_background(cairo_surface_t *srf,
 
         radius_int = frame_internal_radius(corner_radius, settings.frame_width, height);
 
-        draw_rounded_rect(c, x, y, width, height, radius_int, scale, corners);
+        draw_background_rect(c, x, y, width, height, radius_int, scale, corners);
         cairo_set_source_rgba(c, COLOR(cl, frame.r), COLOR(cl, frame.g), COLOR(cl, frame.b), COLOR(cl, frame.a));
         cairo_fill(c);
 
-        draw_rounded_rect(c, x, y, width, height, radius_int, scale, corners);
+        draw_background_rect(c, x, y, width, height, radius_int, scale, corners);
         cairo_set_source_rgba(c, COLOR(cl, bg.r), COLOR(cl, bg.g), COLOR(cl, bg.b), COLOR(cl, bg.a));
         cairo_fill(c);
 
@@ -768,7 +785,7 @@ static cairo_surface_t *render_background(cairo_surface_t *srf,
                 struct color sep_color = layout_get_sepcolor(cl, cl_next);
                 cairo_set_source_rgba(c, sep_color.r, sep_color.g, sep_color.b, sep_color.a);
 
-                draw_rect(c, settings.frame_width, y + height, width, settings.separator_height, scale);
+                draw_background_rect(c, x, y + height, width, settings.separator_height, 0, scale, C_NONE);
 
                 cairo_fill(c);
         }
