@@ -93,6 +93,12 @@ static const struct wl_touch_listener touch_listener = {
 
 static void pointer_handle_enter(void *data, struct wl_pointer *wl_pointer,
                 uint32_t serial, struct wl_surface *surface, wl_fixed_t x, wl_fixed_t y) {
+        struct dunst_seat *seat = data;
+
+        // A click can follow the enter event without a pointer motion event.
+        seat->pointer.x = wl_fixed_to_int(x);
+        seat->pointer.y = wl_fixed_to_int(y);
+
         if (settings.pause_on_mouse_over) {
                 dunst_status(S_MOUSE_OVER, true);
                 wake_up();
