@@ -18,7 +18,7 @@
 #include "dbus.h"
 #include "draw.h"
 #include "log.h"
-#include "menu.h"
+#include "dmenu.h"
 #include "rules.h"
 #include "notification.h"
 #include "option_parser.h"

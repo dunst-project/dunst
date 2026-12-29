@@ -1,4 +1,4 @@
-#include "../src/menu.c"
+#include "../src/dmenu.c"
 
 #include "greatest.h"
 
@@ -61,7 +61,7 @@ TEST test_extract_urls_from_one_url_anchor(void)
         PASS();
 }
 
-SUITE(suite_menu)
+SUITE(suite_dmenu)
 {
         RUN_TEST(test_extract_urls_from_empty_string);
         RUN_TEST(test_extract_urls_from_no_urls_string);

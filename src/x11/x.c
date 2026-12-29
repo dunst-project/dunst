@@ -41,7 +41,7 @@
 #include "../dunst.h"
 #include "../log.h"
 #include "../markup.h"
-#include "../menu.h"
+#include "../dmenu.h"
 #include "../notification.h"
 #include "../queues.h"
 #include "../settings.h"
@@ -351,7 +351,7 @@ gboolean x_mainloop_fd_dispatch(GSource *source, GSourceFunc callback, gpointer 
                             && XLookupKeysym(&ev.xkey,
                                              0) == settings.context_ks.sym
                             && settings.context_ks.mask == state) {
-                                context_menu();
+                                dmenu_context_menu();
                                 wake_up();
                         }
                         break;

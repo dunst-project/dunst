@@ -24,7 +24,7 @@
 #include "icon.h"
 #include "log.h"
 #include "markup.h"
-#include "menu.h"
+#include "dmenu.h"
 #include "queues.h"
 #include "utils.h"
 #include "draw.h"
@@ -807,7 +807,7 @@ void notification_open_context_menu(struct notification *n)
         notifications = g_list_append(notifications, n);
         notification_lock(n);
 
-        context_menu_for(notifications);
+        dmenu_context_menu_for(notifications);
 }
 
 void notification_invalidate_actions(struct notification *n) {

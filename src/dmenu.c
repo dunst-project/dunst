@@ -6,7 +6,7 @@
  * @license BSD-3-Clause
  */
 
-#include "menu.h"
+#include "dmenu.h"
 
 #include <errno.h>
 #include <glib.h>
@@ -29,11 +29,11 @@
 static bool is_initialized = false;
 static regex_t url_regex;
 
-static gpointer context_menu_thread(gpointer data);
+static gpointer dmenu_context_menu_thread(gpointer data);
 
 struct {
         GList *locked_notifications;
-} menu_ctx;
+} dmenu_ctx;
 
 /**
  * Initializes regexes needed for matching.
@@ -146,7 +146,7 @@ void open_browser(const char *in)
         g_free(url);
 }
 
-char *notification_dmenu_string(struct notification *n)
+static char *notification_dmenu_string(struct notification *n)
 {
         char *dmenu_str = NULL;
 
@@ -225,7 +225,7 @@ void invoke_action(const char *action)
  *
  * @param input The result from dmenu.
  */
-void dispatch_menu_result(const char *input)
+static void dispatch_menu_result(const char *input)
 {
         ASSERT_OR_RET(input,);
 
@@ -246,7 +246,7 @@ void dispatch_menu_result(const char *input)
  * @param dmenu_input The input string to feed into dmenu
  * @return the selected string from dmenu
  */
-char *invoke_dmenu(const char *dmenu_input)
+static char *invoke_dmenu(const char *dmenu_input)
 {
         if (!settings.dmenu_cmd) {
                 LOG_C("Unable to open dmenu: No dmenu command set.");
@@ -317,24 +317,24 @@ static GList *get_actionable_notifications(void)
         return g_list_reverse(locked_notifications);
 }
 
-void context_menu(void)
+void dmenu_context_menu(void)
 {
         GList *notifications = get_actionable_notifications();
-        context_menu_for(notifications);
+        dmenu_context_menu_for(notifications);
 }
 
-void context_menu_for(GList *notifications)
+void dmenu_context_menu_for(GList *notifications)
 {
-        if (menu_ctx.locked_notifications) {
+        if (dmenu_ctx.locked_notifications) {
                 LOG_W("Context menu already running, refusing to rerun");
                 return;
         }
 
-        menu_ctx.locked_notifications = notifications;
+        dmenu_ctx.locked_notifications = notifications;
 
         GError *err = NULL;
         g_thread_unref(g_thread_try_new("dmenu",
-                                        context_menu_thread,
+                                        dmenu_context_menu_thread,
                                         NULL,
                                         &err));
 
@@ -344,13 +344,13 @@ void context_menu_for(GList *notifications)
         }
 }
 
-static gboolean context_menu_result_dispatch(gpointer user_data)
+static gboolean dmenu_context_menu_result_dispatch(gpointer user_data)
 {
         char *dmenu_output = (char*)user_data;
 
         dispatch_menu_result(dmenu_output);
 
-        for (GList *iter = menu_ctx.locked_notifications; iter; iter = iter->next) {
+        for (GList *iter = dmenu_ctx.locked_notifications; iter; iter = iter->next) {
                 struct notification *n = iter->data;
                 notification_unlock(n);
                 if (n->marked_for_closure) {
@@ -369,9 +369,9 @@ static gboolean context_menu_result_dispatch(gpointer user_data)
                 }
         }
 
-        menu_ctx.locked_notifications = NULL;
+        dmenu_ctx.locked_notifications = NULL;
 
-        g_list_free(menu_ctx.locked_notifications);
+        g_list_free(dmenu_ctx.locked_notifications);
         g_free(dmenu_output);
 
         wake_up();
@@ -379,14 +379,14 @@ static gboolean context_menu_result_dispatch(gpointer user_data)
         return G_SOURCE_REMOVE;
 }
 
-static gpointer context_menu_thread(gpointer data)
+static gpointer dmenu_context_menu_thread(gpointer data)
 {
         (void)data;
 
         char *dmenu_input = NULL;
         char *dmenu_output;
 
-        for (GList *iter = menu_ctx.locked_notifications; iter; iter = iter->next) {
+        for (GList *iter = dmenu_ctx.locked_notifications; iter; iter = iter->next) {
                 struct notification *n = iter->data;
 
                 char *dmenu_str = notification_dmenu_string(n);
@@ -398,7 +398,7 @@ static gpointer context_menu_thread(gpointer data)
         }
 
         dmenu_output = invoke_dmenu(dmenu_input);
-        g_timeout_add(50, context_menu_result_dispatch, dmenu_output);
+        g_timeout_add(50, dmenu_context_menu_result_dispatch, dmenu_output);
 
         g_free(dmenu_input);
 

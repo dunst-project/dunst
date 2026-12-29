@@ -15,7 +15,7 @@
 #include "draw.h"
 #include "dunst.h"
 #include "log.h"
-#include "menu.h"
+#include "dmenu.h"
 #include "rules.h"
 #include "queues.h"
 #include "settings.h"
@@ -273,7 +273,7 @@ static void dbus_cb_dunst_ContextMenuCall(GDBusConnection *connection,
                                           GDBusMethodInvocation *invocation)
 {
         LOG_D("CMD: Calling context menu");
-        context_menu();
+        dmenu_context_menu();
 
         g_dbus_method_invocation_return_value(invocation, NULL);
         g_dbus_connection_flush(connection, NULL, NULL, NULL);

@@ -1,6 +1,7 @@
 dunst_src_files = files(
     'main.c',
     'dbus.c',
+    'dmenu.c',
     'draw.c',
     'dunst.c',
     'icon-lookup.c',
@@ -9,7 +10,6 @@ dunst_src_files = files(
     'input.c',
     'log.c',
     'markup.c',
-    'menu.c',
     'notification.c',
     'option_parser.c',
     'output.c',

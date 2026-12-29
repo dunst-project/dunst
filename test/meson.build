@@ -1,5 +1,6 @@
 test_src_files = [
     'dbus.c',
+    'dmenu.c',
     'draw.c',
     'dunst.c',
     'helpers.c',
@@ -9,7 +10,6 @@ test_src_files = [
     'input.c',
     'log.c',
     'markup.c',
-    'menu.c',
     'misc.c',
     'notification.c',
     'option_parser.c',

@@ -17,7 +17,7 @@
 
 #include "input.h"
 #include "log.h"
-#include "menu.h"
+#include "dmenu.h"
 #include "settings.h"
 #include "queues.h"
 
@@ -103,7 +103,7 @@ void input_handle_click(unsigned int button, bool button_down, int mouse_x, int 
                 }
 
                 if (act == MOUSE_CONTEXT_ALL) {
-                        context_menu();
+                        dmenu_context_menu();
                         continue;
                 }
 
