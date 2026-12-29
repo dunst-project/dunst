@@ -192,6 +192,18 @@ struct settings {
         int gap_size;
         int default_pause_level;
         bool pause_on_mouse_over;
+
+        bool enable_menu;
+        bool menu_key_navigation;
+        int menu_frame_width;
+        int menu_height;
+        int menu_max_per_row;
+        int menu_max_rows;
+        int menu_max_width;
+        int menu_min_width;
+        struct color menu_frame_color;
+        struct separator_color_data menu_bg_color;
+        struct separator_color_data menu_fg_color;
 };
 
 extern struct settings settings;

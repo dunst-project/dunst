@@ -637,6 +637,65 @@ Open context menu for all notifications.
 
 =back
 
+=item B<enable_menu> (values: [true/false], default: false)
+
+When enabled, the actions of a notification are drawn as clickable buttons
+inside the notification instead of only being available through the context
+menu. If there are more actions than fit into B<menu_max_rows>, the built-in
+menu is not drawn for that notification and the actions remain available
+through the regular context menu. Only left clicks (or touch input) on a
+button invoke the action; all other mouse actions keep working as configured.
+
+=item B<menu_key_navigation> (values: [true/false], default: true)
+
+Use the arrow keys to move the focus between the buttons of the built-in menu
+and Enter to invoke the focused action.
+
+=item B<menu_height> (default: 30)
+
+The height of each menu button in pixels.
+
+=item B<menu_min_width> (default: 50)
+
+The minimum width of a menu button in pixels.
+
+=item B<menu_max_width> (default: 100)
+
+The maximum width of a menu button in pixels. Button labels that don't fit are
+ellipsized.
+
+=item B<menu_max_per_row> (default: 4)
+
+The maximum number of menu buttons per row. The actual number of buttons per
+row may be lower if the notification is too narrow to fit them.
+
+=item B<menu_max_rows> (default: 5)
+
+The maximum number of rows of menu buttons. If the notification's actions
+don't fit into this many rows, the built-in menu is not shown and the regular
+context menu is used instead.
+
+=item B<menu_frame_width> (default: 1)
+
+The width of the frame around each menu button in pixels. Set to 0 to disable
+the frame.
+
+=item B<menu_frame_color> (default: "#000000")
+
+The color of the frame around each menu button.
+
+=item B<menu_bg_color> (values: [foreground/frame/#RRGGBB], default: frame)
+
+The background color of menu buttons. The value B<foreground> uses the
+notification's foreground color, B<frame> uses the notification's frame color,
+and any other value is interpreted as a color, see COLORS.
+
+=item B<menu_fg_color> (values: [foreground/frame/#RRGGBB], default: foreground)
+
+The text color of menu buttons. The value B<foreground> uses the notification's
+foreground color, B<frame> uses the notification's frame color, and any other
+value is interpreted as a color, see COLORS.
+
 =item B<ignore_dbusclose> (default: false)
 
 Ignore the dbus I<CloseNotification> message. This is useful to enforce the timeout
@@ -1269,6 +1328,13 @@ Alternatively, you can invoke an action with a middle click on the notification.
 If there is exactly one associated action, or one is marked as default, that one
 is invoked. If there are multiple, the context menu is shown. The same applies
 to URLs when there are no actions.
+
+If B<enable_menu> is set to true, the actions are also drawn as clickable
+buttons inside the notification, as long as they fit into the configured menu
+limits. Clicking a button invokes the corresponding action. If the actions
+don't fit into B<menu_max_rows> or the notification's maximum height, the
+built-in menu is hidden and the actions remain available through the regular
+context menu.
 
 =head1 TIME FORMAT
 
