@@ -25,6 +25,7 @@
 #include "log.h"
 #include "markup.h"
 #include "dmenu.h"
+#include "menu.h"
 #include "queues.h"
 #include "utils.h"
 #include "draw.h"
@@ -322,6 +323,7 @@ void notification_unref(struct notification *n)
         g_free(n->default_icon_name);
 
         g_hash_table_unref(n->actions);
+        g_ptr_array_unref(n->action_order);
         g_free(n->default_action_name);
 
         if (n->icon)
@@ -338,6 +340,8 @@ void notification_unref(struct notification *n)
         g_free(n->msg);
         g_free(n->text_to_render);
         g_free(n->urls);
+
+        menu_free(n);
 
         g_free(n);
 }
@@ -486,6 +490,7 @@ struct notification *notification_create(void)
         n->original = NULL;
 
         n->actions = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
+        n->action_order = g_ptr_array_new_with_free_func(g_free);
         n->default_action_name = g_strdup("default");
 
         n->script_count = 0;
@@ -810,8 +815,12 @@ void notification_open_context_menu(struct notification *n)
         dmenu_context_menu_for(notifications);
 }
 
-void notification_invalidate_actions(struct notification *n) {
+void notification_invalidate_actions(struct notification *n)
+{
         g_hash_table_remove_all(n->actions);
+        g_ptr_array_set_size(n->action_order, 0);
+        n->selected_menu = 0;
+        menu_free(n);
 }
 
 void notification_keep_original(struct notification *n)

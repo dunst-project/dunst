@@ -758,9 +758,12 @@ static struct notification *dbus_message_to_notification(const gchar *sender, GV
         gsize num = 0;
         while (actions[num]) {
                 if (actions[num+1]) {
+                        bool is_new_action = !g_hash_table_contains(n->actions, actions[num]);
                         g_hash_table_insert(n->actions,
                                         g_strdup(actions[num]),
                                         g_strdup(actions[num+1]));
+                        if (is_new_action)
+                                g_ptr_array_add(n->action_order, g_strdup(actions[num]));
                         num+=2;
                 } else {
                         LOG_W("Odd length in actions array. Ignoring element: %s", actions[num]);

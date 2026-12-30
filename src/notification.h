@@ -93,6 +93,7 @@ struct notification {
         PangoAlignment progress_bar_alignment; /**< Horizontal alignment of the progress bar **/
 
         GHashTable *actions;
+        GPtrArray *action_order; /**< action keys in insertion order */
         char *default_action_name; /**< The name of the action to be invoked on do_action */
 
         enum markup_mode markup;
@@ -114,6 +115,7 @@ struct notification {
         bool first_render;      /**< markup has been rendered before? */
         int dup_count;          /**< amount of duplicate notifications stacked onto this */
         int displayed_height;
+        int displayed_top;      /**< absolute y-coordinate of the notification content in the window */
         enum behavior_fullscreen fullscreen; //!< The instruction what to do with it, when desktop enters fullscreen
         bool script_run;        /**< Has the script been executed already? */
         guint8 marked_for_closure;
@@ -127,6 +129,10 @@ struct notification {
         char *msg;            /**< formatted message */
         char *text_to_render; /**< formatted message (with age and action indicators) */
         char *urls;           /**< urllist delimited by '\\n' */
+
+        GArray *menu_items;     /**< items of the built-in action menu, see menu.h */
+        int selected_menu;      /**< index of the focused menu item */
+        int menu_per_row;       /**< number of menu buttons per row, set when drawn */
 };
 
 /**
