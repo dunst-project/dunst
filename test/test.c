@@ -22,6 +22,7 @@ SUITE_EXTERN(suite_queues);
 SUITE_EXTERN(suite_dunst);
 SUITE_EXTERN(suite_log);
 SUITE_EXTERN(suite_dmenu);
+SUITE_EXTERN(suite_menu);
 SUITE_EXTERN(suite_dbus);
 SUITE_EXTERN(suite_setting);
 SUITE_EXTERN(suite_ini);
@@ -58,6 +59,7 @@ int main(int argc, char *argv[]) {
         RUN_SUITE(suite_dunst);
         RUN_SUITE(suite_log);
         RUN_SUITE(suite_dmenu);
+        RUN_SUITE(suite_menu);
         RUN_SUITE(suite_settings_data);
         RUN_SUITE(suite_dbus);
         RUN_SUITE(suite_setting);
