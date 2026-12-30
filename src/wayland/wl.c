@@ -516,6 +516,21 @@ void wl_deinit(void) {
         ctx.display = NULL;
 }
 
+static void frame_handle_done(void *data, struct wl_callback *callback,
+                uint32_t time) {
+        wl_callback_destroy(ctx.frame_callback);
+        ctx.frame_callback = NULL;
+
+        // Only draw again if we need to
+        if (ctx.dirty) {
+                send_frame();
+        }
+}
+
+static const struct wl_callback_listener frame_listener = {
+        .done = frame_handle_done,
+};
+
 static void schedule_frame_and_commit(void);
 
 // Draw and commit a new frame.
@@ -687,40 +702,25 @@ static void send_frame(void) {
         ctx.current_buffer->busy = true;
 
         // Schedule a frame in case the state becomes dirty again
-        schedule_frame_and_commit();
+        if (ctx.frame_callback == NULL) {
+                ctx.frame_callback = wl_surface_frame(ctx.surface);
+                wl_callback_add_listener(ctx.frame_callback, &frame_listener, NULL);
+        }
+        wl_surface_commit(ctx.surface);
 
         ctx.dirty = false;
 }
 
-static void frame_handle_done(void *data, struct wl_callback *callback,
-                uint32_t time) {
-        wl_callback_destroy(ctx.frame_callback);
-        ctx.frame_callback = NULL;
-
-        // Only draw again if we need to
-        if (ctx.dirty) {
-                send_frame();
-        }
-}
-
-static const struct wl_callback_listener frame_listener = {
-        .done = frame_handle_done,
-};
-
 static void schedule_frame_and_commit(void) {
         if (ctx.frame_callback) {
-                // don't commit, as it probably won't make it to the display and
-                // therefore waste resources
+                // A frame is already scheduled; frame_handle_done() will call
+                // send_frame() with the latest state once it is presented.
                 return;
         }
-        if (ctx.surface == NULL) {
-                // We don't yet have a surface, create it immediately
-                send_frame();
-                return;
-        }
-        ctx.frame_callback = wl_surface_frame(ctx.surface);
-        wl_callback_add_listener(ctx.frame_callback, &frame_listener, NULL);
-        wl_surface_commit(ctx.surface);
+        // Attach and commit the latest buffer with damage immediately. A bare
+        // commit without damage may not trigger a frame callback, leaving the
+        // surface stuck showing stale content.
+        send_frame();
 }
 
 void set_dirty(void) {
@@ -750,7 +750,9 @@ void wl_win_show(window win) {
 void wl_win_hide(window win) {
         LOG_I("Wayland: Hiding window");
         ctx.cur_dim.h = 0;
-        set_dirty();
+        // Tear down the surface now instead of waiting for the next frame
+        // callback, which the compositor may not send when nothing is damaged.
+        send_frame();
         wl_display_roundtrip(ctx.display);
 }
 
