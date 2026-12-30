@@ -35,8 +35,9 @@ x11_support = x11.found() and xinerama.found() and xext.found() and xrandr.found
 wayland_client = dependency('wayland-client', required: get_option('wayland'))
 wayland_protos = dependency('wayland-protocols', version: '>=1.12', required: get_option('wayland'))
 wayland_cursor = dependency('wayland-cursor', required: get_option('wayland'))
+xkbcommon = dependency('xkbcommon', required: get_option('wayland'))
 
-wayland_support = wayland_client.found() and wayland_cursor.found() and wayland_protos.found()
+wayland_support = wayland_client.found() and wayland_cursor.found() and wayland_protos.found() and xkbcommon.found()
 
 # Soft dependency (systemd)
 systemd = dependency('systemd', required: get_option('systemd'))
@@ -66,7 +67,7 @@ if x11_support
 endif
 
 if wayland_support
-    dunst_depends += [wayland_client, wayland_cursor]
+    dunst_depends += [wayland_client, wayland_cursor, xkbcommon]
     add_project_arguments('-DENABLE_WAYLAND', language: 'c')
 
     if not x11_support

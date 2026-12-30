@@ -59,6 +59,8 @@ struct window_x11 {
         int cur_screen;
         bool visible;
         struct dimensions dim;
+        Window previous_focus;
+        bool has_saved_focus;
 };
 
 struct x11_source {
@@ -290,6 +292,73 @@ gboolean x_mainloop_fd_check(GSource *source)
         return XPending(xctx.dpy) > 0;
 }
 
+static bool x_restore_focus_errored = false;
+
+static int x_restore_focus_error_handler(Display *display, XErrorEvent *e)
+{
+        (void)display;
+        (void)e;
+        x_restore_focus_errored = true;
+        return 0;
+}
+
+static bool x_set_input_focus_checked(Window target)
+{
+        XErrorHandler old_handler = XSetErrorHandler(x_restore_focus_error_handler);
+        x_restore_focus_errored = false;
+        XSetInputFocus(xctx.dpy, target, RevertToPointerRoot, CurrentTime);
+        XSync(xctx.dpy, False);
+        XSetErrorHandler(old_handler);
+        return !x_restore_focus_errored;
+}
+
+/*
+ * Give the notification window keyboard focus when a notification with a
+ * visible built-in menu is clicked, and remember the previous focus so it can
+ * be restored when the window is hidden.
+ */
+static void x_focus_menu_window(struct window_x11 *win)
+{
+        if (!settings.enable_menu || !settings.menu_key_navigation ||
+            !win->visible || !input_menu_visible())
+                return;
+
+        Window focus;
+        int revert;
+        XGetInputFocus(xctx.dpy, &focus, &revert);
+        if (focus == win->xwin)
+                return;
+
+        win->previous_focus = focus;
+        win->has_saved_focus = true;
+        XSetInputFocus(xctx.dpy, win->xwin, RevertToPointerRoot, CurrentTime);
+        XFlush(xctx.dpy);
+}
+
+static void x_restore_focus(struct window_x11 *win)
+{
+        if (!win->has_saved_focus)
+                return;
+
+        Window focus;
+        int revert;
+        XGetInputFocus(xctx.dpy, &focus, &revert);
+        if (focus == win->xwin) {
+                Window target = win->previous_focus;
+                if (target != None && target != PointerRoot) {
+                        if (!x_set_input_focus_checked(target)) {
+                                XSetInputFocus(xctx.dpy, PointerRoot,
+                                                RevertToPointerRoot, CurrentTime);
+                        }
+                } else {
+                        XSetInputFocus(xctx.dpy, PointerRoot,
+                                        RevertToPointerRoot, CurrentTime);
+                }
+        }
+        win->has_saved_focus = false;
+        win->previous_focus = None;
+}
+
 /*
  * Main Dispatcher for XEvents
  */
@@ -314,6 +383,7 @@ gboolean x_mainloop_fd_dispatch(GSource *source, GSourceFunc callback, gpointer 
                 case ButtonRelease:
                         LOG_D("XEvent: processing 'ButtonRelease'");
                         if (ev.xbutton.window == win->xwin) {
+                                x_focus_menu_window(win);
                                 x_handle_click(ev);
                                 wake_up();
                         }
@@ -323,6 +393,10 @@ gboolean x_mainloop_fd_dispatch(GSource *source, GSourceFunc callback, gpointer 
                         state = ev.xkey.state;
                         /* NumLock is also encoded in the state. Remove it. */
                         state &= ~x_numlock_mod();
+                        if (ev.xkey.window == win->xwin) {
+                                KeySym keysym = XLookupKeysym(&ev.xkey, 0);
+                                input_handle_key((unsigned int)keysym, true);
+                        }
                         if (settings.close_ks.str
                             && XLookupKeysym(&ev.xkey,
                                              0) == settings.close_ks.sym
@@ -720,6 +794,7 @@ void x_win_destroy(window winptr)
 {
         struct window_x11 *win = (struct window_x11*)winptr;
 
+        x_restore_focus(win);
         g_source_destroy(win->esrc);
         g_source_unref(win->esrc);
 
@@ -741,6 +816,9 @@ void x_win_show(window winptr)
         if (win->visible)
                 return;
 
+
+        win->has_saved_focus = false;
+        win->previous_focus = None;
 
         x_shortcut_grab(&settings.close_ks);
         x_shortcut_grab(&settings.close_all_ks);
@@ -773,6 +851,8 @@ void x_win_hide(window winptr)
         LOG_I("Hiding X11 window");
         struct window_x11 *win = (struct window_x11*)winptr;
         ASSERT_OR_RET(win->visible,);
+
+        x_restore_focus(win);
 
         x_shortcut_ungrab(&settings.close_ks);
         x_shortcut_ungrab(&settings.close_all_ks);

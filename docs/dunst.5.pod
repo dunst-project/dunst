@@ -649,7 +649,8 @@ button invoke the action; all other mouse actions keep working as configured.
 =item B<menu_key_navigation> (values: [true/false], default: true)
 
 Use the arrow keys to move the focus between the buttons of the built-in menu
-and Enter to invoke the focused action.
+and Enter to invoke the focused action. On X11, click the notification to give
+it keyboard focus before using the arrow keys.
 
 =item B<menu_height> (default: 30)
 

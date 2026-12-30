@@ -7,6 +7,9 @@
 
 #define _POSIX_C_SOURCE 200112L
 #include <linux/input-event-codes.h>
+#include <sys/mman.h>
+#include <unistd.h>
+#include <xkbcommon/xkbcommon.h>
 
 #include "protocols/idle.h"
 
@@ -150,6 +153,104 @@ static const struct wl_pointer_listener pointer_listener = {
         .axis = pointer_handle_axis,
 };
 
+static void keyboard_handle_keymap(void *data, struct wl_keyboard *wl_keyboard,
+                uint32_t format, int32_t fd, uint32_t size) {
+        struct dunst_seat *seat = data;
+
+        if (format != WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1) {
+                close(fd);
+                return;
+        }
+
+        char *keymap_str = mmap(NULL, size, PROT_READ, MAP_PRIVATE, fd, 0);
+        if (keymap_str == MAP_FAILED) {
+                close(fd);
+                return;
+        }
+
+        if (seat->keyboard.xkb_context == NULL)
+                seat->keyboard.xkb_context = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
+        if (seat->keyboard.xkb_context == NULL) {
+                munmap(keymap_str, size);
+                close(fd);
+                return;
+        }
+
+        struct xkb_keymap *keymap = xkb_keymap_new_from_string(
+                        seat->keyboard.xkb_context, keymap_str,
+                        XKB_KEYMAP_FORMAT_TEXT_V1, XKB_KEYMAP_COMPILE_NO_FLAGS);
+        munmap(keymap_str, size);
+        close(fd);
+
+        if (keymap == NULL)
+                return;
+
+        struct xkb_state *state = xkb_state_new(keymap);
+        if (state == NULL) {
+                xkb_keymap_unref(keymap);
+                return;
+        }
+
+        if (seat->keyboard.xkb_state != NULL)
+                xkb_state_unref(seat->keyboard.xkb_state);
+        if (seat->keyboard.xkb_keymap != NULL)
+                xkb_keymap_unref(seat->keyboard.xkb_keymap);
+        seat->keyboard.xkb_state = state;
+        seat->keyboard.xkb_keymap = keymap;
+}
+
+static void keyboard_handle_enter(void *data, struct wl_keyboard *wl_keyboard,
+                uint32_t serial, struct wl_surface *surface,
+                struct wl_array *keys) {
+}
+
+static void keyboard_handle_leave(void *data, struct wl_keyboard *wl_keyboard,
+                uint32_t serial, struct wl_surface *surface) {
+}
+
+static void keyboard_handle_key(void *data, struct wl_keyboard *wl_keyboard,
+                uint32_t serial, uint32_t time, uint32_t key, uint32_t state) {
+        struct dunst_seat *seat = data;
+
+        if (seat->keyboard.xkb_state == NULL)
+                return;
+
+        // Wayland keycodes are evdev codes, XKB expects an offset of 8.
+        xkb_keysym_t keysym = xkb_state_key_get_one_sym(
+                        seat->keyboard.xkb_state, key + 8);
+
+        ctx.input_event.seat = seat->wl_seat;
+        ctx.input_event.serial = serial;
+        input_handle_key(keysym, state == WL_KEYBOARD_KEY_STATE_PRESSED);
+        ctx.input_event.seat = NULL;
+        ctx.input_event.serial = 0;
+}
+
+static void keyboard_handle_modifiers(void *data, struct wl_keyboard *wl_keyboard,
+                uint32_t serial, uint32_t mods_depressed, uint32_t mods_latched,
+                uint32_t mods_locked, uint32_t group) {
+        struct dunst_seat *seat = data;
+
+        if (seat->keyboard.xkb_state == NULL)
+                return;
+
+        xkb_state_update_mask(seat->keyboard.xkb_state, mods_depressed,
+                              mods_latched, mods_locked, 0, 0, group);
+}
+
+static void keyboard_handle_repeat_info(void *data, struct wl_keyboard *wl_keyboard,
+                int32_t rate, int32_t delay) {
+}
+
+static const struct wl_keyboard_listener keyboard_listener = {
+        .keymap = keyboard_handle_keymap,
+        .enter = keyboard_handle_enter,
+        .leave = keyboard_handle_leave,
+        .key = keyboard_handle_key,
+        .modifiers = keyboard_handle_modifiers,
+        .repeat_info = keyboard_handle_repeat_info,
+};
+
 static void destroy_seat_pointer(struct dunst_seat *seat) {
         wl_pointer_release(seat->pointer.wl_pointer);
         seat->pointer.wl_pointer = NULL;
@@ -158,6 +259,25 @@ static void destroy_seat_pointer(struct dunst_seat *seat) {
 static void destroy_seat_touch(struct dunst_seat *seat) {
         wl_touch_release(seat->touch.wl_touch);
         seat->touch.wl_touch = NULL;
+}
+
+static void destroy_seat_keyboard(struct dunst_seat *seat) {
+        if (seat->keyboard.wl_keyboard != NULL) {
+                wl_keyboard_release(seat->keyboard.wl_keyboard);
+                seat->keyboard.wl_keyboard = NULL;
+        }
+        if (seat->keyboard.xkb_state != NULL) {
+                xkb_state_unref(seat->keyboard.xkb_state);
+                seat->keyboard.xkb_state = NULL;
+        }
+        if (seat->keyboard.xkb_keymap != NULL) {
+                xkb_keymap_unref(seat->keyboard.xkb_keymap);
+                seat->keyboard.xkb_keymap = NULL;
+        }
+        if (seat->keyboard.xkb_context != NULL) {
+                xkb_context_unref(seat->keyboard.xkb_context);
+                seat->keyboard.xkb_context = NULL;
+        }
 }
 
 void destroy_seat(struct dunst_seat *seat) {
@@ -171,6 +291,10 @@ void destroy_seat(struct dunst_seat *seat) {
 
         if (seat->touch.wl_touch != NULL) {
                 destroy_seat_touch(seat);
+        }
+
+        if (seat->keyboard.wl_keyboard != NULL) {
+                destroy_seat_keyboard(seat);
         }
 
         if (seat->idle_timeout != NULL) {
@@ -225,6 +349,16 @@ static void seat_handle_capabilities(void *data, struct wl_seat *wl_seat,
                 }
         } else if (seat->touch.wl_touch != NULL) {
                 destroy_seat_touch(seat);
+        }
+
+        if (capabilities & WL_SEAT_CAPABILITY_KEYBOARD) {
+                if (seat->keyboard.wl_keyboard == NULL) {
+                        seat->keyboard.wl_keyboard = wl_seat_get_keyboard(wl_seat);
+                        wl_keyboard_add_listener(seat->keyboard.wl_keyboard,
+                                &keyboard_listener, seat);
+                }
+        } else if (seat->keyboard.wl_keyboard != NULL) {
+                destroy_seat_keyboard(seat);
         }
 }
 
