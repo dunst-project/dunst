@@ -750,7 +750,9 @@ void wl_win_show(window win) {
 void wl_win_hide(window win) {
         LOG_I("Wayland: Hiding window");
         ctx.cur_dim.h = 0;
-        set_dirty();
+        // Tear down the surface now instead of waiting for the next frame
+        // callback, which the compositor may not send when nothing is damaged.
+        send_frame();
         wl_display_roundtrip(ctx.display);
 }
 
