@@ -1,5 +1,6 @@
 test_src_files = [
     'dbus.c',
+    'dmenu.c',
     'draw.c',
     'dunst.c',
     'helpers.c',

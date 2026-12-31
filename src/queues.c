@@ -38,6 +38,8 @@ void queues_init(void)
 
 GList *queues_get_displayed(void)
 {
+        if (!displayed)
+                return NULL;
         return g_queue_peek_head_link(displayed);
 }
 

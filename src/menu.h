@@ -2,8 +2,7 @@
 /**
  * @file
  * @ingroup input
- * @brief Context menu for actions and helpers
- * @copyright Copyright 2013-2014 Sascha Kruse
+ * @brief Built-in notification action menu
  * @copyright Copyright 2014-2026 Dunst contributors
  * @license BSD-3-Clause
  */
@@ -12,29 +11,106 @@
 #define DUNST_MENU_H
 
 #include <glib.h>
+#include <stdbool.h>
+
+struct notification;
 
 /**
- * Extract all urls from the given string.
+ * Direction for keyboard navigation between menu buttons.
+ */
+enum menu_direction {
+        MENU_DIRECTION_LEFT,
+        MENU_DIRECTION_RIGHT,
+        MENU_DIRECTION_UP,
+        MENU_DIRECTION_DOWN,
+};
+
+/**
+ * A clickable button of the built-in notification action menu.
+ */
+struct menu_item {
+        char *key;      /**< D-Bus action key */
+        char *label;    /**< human readable action label */
+        int x;          /**< absolute x position in the notification window */
+        int y;          /**< absolute y position in the notification window */
+        int width;      /**< width of the button */
+        int height;     /**< height of the button */
+};
+
+/**
+ * (Re)initialize the menu items of a notification from its actions.
+ * Any previously allocated menu items are freed first.
  *
- * @param to_match (nullable) String to extract URLs
- * @return a string of urls separated by '\n'
- * @retval NULL wehn no URLs were found
+ * @param n The notification for which to initialize the menu
+ * @return true if menu items were created, false otherwise
  */
-char *extract_urls(const char *to_match);
-
-void open_browser(const char *in);
-void invoke_action(const char *action);
-void regex_teardown(void);
+bool menu_init(struct notification *n);
 
 /**
- * Open the context menu that lets the user select urls/actions/etc for all displayed notifications.
+ * Get the number of menu items for a given notification.
+ * @param n The notification containing the menu
+ * @return The number of menu items
  */
-void context_menu(void);
+int menu_get_count(struct notification *n);
 
 /**
- * Open the context menu that lets the user select urls/actions/etc for the specified notifications.
- * @param notifications (nullable) List of notifications for which the context menu should be opened
+ * Get the label (display text) for a menu item at a specific index.
+ * @param n The notification containing the menu
+ * @param index The index of the menu item
+ * @return The label of the menu item at the specified index, or NULL
  */
-void context_menu_for(GList *notifications);
+const char *menu_get_label(struct notification *n, int index);
+
+/**
+ * Set the absolute position and size of a menu item for a given notification.
+ * @param n The notification containing the menu
+ * @param index The index of the menu item to update
+ * @param x The absolute x-coordinate of the menu item in the window
+ * @param y The absolute y-coordinate of the menu item in the window
+ * @param width The width of the menu item
+ * @param height The height of the menu item
+ */
+void menu_set_position(struct notification *n, int index, int x, int y,
+                       int width, int height);
+
+/**
+ * Get the menu item at a specific absolute window coordinate.
+ * @param n The notification containing the menu
+ * @param x The absolute x-coordinate to check
+ * @param y The absolute y-coordinate to check
+ * @return A pointer to the menu item at the specified coordinates,
+ * or NULL if not found.
+ */
+struct menu_item *menu_get_at(struct notification *n, int x, int y);
+
+/**
+ * Get the currently focused menu item.
+ * @param n The notification containing the menu
+ * @return The focused menu item, or NULL if there is none
+ */
+struct menu_item *menu_get_selected(struct notification *n);
+
+/**
+ * Focus a specific menu item.
+ * @param n The notification containing the menu
+ * @param item The menu item to focus
+ * @return true if the item belongs to the notification's menu
+ */
+bool menu_set_selected(struct notification *n, struct menu_item *item);
+
+/**
+ * Move the focus to another menu item.
+ * @param n The notification containing the menu
+ * @param direction Direction to move the focus in
+ * @return true if the selection changed, false otherwise
+ */
+bool menu_move_selection(struct notification *n, enum menu_direction direction);
+
+/**
+ * Free the memory allocated for the menu items of a notification.
+ * @param n The notification containing the menu array to be freed.
+ */
+void menu_free(struct notification *n);
 
 #endif
+/* vim: set ft=c tabstop=8 shiftwidth=8 expandtab textwidth=0: */

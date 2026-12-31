@@ -35,6 +35,7 @@
 #include "wl.h"
 #include "pool-buffer.h"
 #include "../dunst.h"
+#include "../input.h"
 #include "../log.h"
 #include "../settings.h"
 #include "libgwater-wayland.h"
@@ -47,6 +48,11 @@ struct window_wl {
         cairo_surface_t *c_surface;
         cairo_t * c_ctx;
 };
+
+// Values from wlr-layer-shell-unstable-v1 v4. Keep the vendored v1 protocol
+// files unchanged and only send this request to compositors advertising v4+.
+#define LAYER_SHELL_KEYBOARD_INTERACTIVITY_NONE 0
+#define LAYER_SHELL_KEYBOARD_INTERACTIVITY_ON_DEMAND 2
 
 struct wl_ctx ctx = { 0 };
 
@@ -250,8 +256,10 @@ static void handle_global(void *data, struct wl_registry *registry,
                 ctx.shm = wl_registry_bind(registry, name,
                                 &wl_shm_interface, 1);
         } else if (strcmp(interface, zwlr_layer_shell_v1_interface.name) == 0) {
+                ctx.layer_shell_version = MIN(version, 4);
                 ctx.layer_shell = wl_registry_bind(registry, name,
-                                &zwlr_layer_shell_v1_interface, 1);
+                                &zwlr_layer_shell_v1_interface,
+                                ctx.layer_shell_version);
         } else if (strcmp(interface, xdg_wm_base_interface.name) == 0) {
                 ctx.xdg_shell = wl_registry_bind(registry, name,
                                 &xdg_wm_base_interface, 1);
@@ -660,6 +668,16 @@ static void send_frame(void) {
                 // Without it wlroots 0.18.2 creates a wrong configure serial error
                 // which seems to be caused by an ack_configure without an commit.
                 ctx.configured = false;
+        }
+
+        if (ctx.layer_surface && ctx.layer_shell_version >= 4) {
+                uint32_t interactivity = LAYER_SHELL_KEYBOARD_INTERACTIVITY_NONE;
+                if (settings.enable_menu && settings.menu_key_navigation &&
+                                input_menu_visible()) {
+                        interactivity = LAYER_SHELL_KEYBOARD_INTERACTIVITY_ON_DEMAND;
+                }
+                zwlr_layer_surface_v1_set_keyboard_interactivity(ctx.layer_surface,
+                                interactivity);
         }
 
         if (!ctx.configured) {

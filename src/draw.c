@@ -19,6 +19,7 @@
 #include "draw.h"
 #include "dunst.h"
 #include "icon.h"
+#include "input.h"
 #include "log.h"
 #include "markup.h"
 #include "notification.h"
@@ -27,6 +28,7 @@
 #include "settings.h"
 #include "utils.h"
 #include "icon-lookup.h"
+#include "menu.h"
 
 struct colored_layout {
         PangoLayout *l;
@@ -35,12 +37,20 @@ struct colored_layout {
         cairo_surface_t *icon;
         struct notification *n;
         bool is_xmore;
+        int menu_area_width;
 };
 
 const struct output *output;
 window win;
 
 PangoFontDescription *pango_fdesc;
+
+static int calculate_menu_height(const struct colored_layout *cl);
+static int calculate_max_button_width(const struct colored_layout *cl);
+static int calculate_menu_per_row(const struct colored_layout *cl);
+static int calculate_menu_per_row_for_width(const struct colored_layout *cl,
+                                           int area_width);
+static int calculate_menu_rows(const struct colored_layout *cl);
 
 // NOTE: Saves some characters
 #define COLOR(cl, field) (cl)->n->colors.field
@@ -239,6 +249,23 @@ static bool have_progress_bar(const struct colored_layout *cl)
                         !cl->is_xmore);
 }
 
+static bool have_built_in_menu(const struct colored_layout *cl)
+{
+        if (cl->is_xmore || !settings.enable_menu)
+                return false;
+        if (menu_get_count(cl->n) <= 0)
+                return false;
+
+        int rows = calculate_menu_rows(cl);
+        if (rows <= 0 || rows > settings.menu_max_rows)
+                return false;
+
+        int menu_height = rows * (settings.menu_height + settings.padding);
+        int progress_height = have_progress_bar(cl)
+                ? settings.progress_bar_height + settings.padding : 0;
+        return menu_height + progress_height <= settings.height.max;
+}
+
 static void get_text_size(PangoLayout *l, int *w, int *h, double scale) {
         pango_layout_get_pixel_size(l, w, h);
         // scale the size down, because it may be rendered at higher DPI
@@ -277,11 +304,14 @@ static void layout_setup_pango(PangoLayout *layout, int width, int height,
 // @param height Height of the layout
 static void layout_setup(struct colored_layout *cl, int width, int height, double scale)
 {
+        cl->menu_area_width = width;
         int horizontal_padding = get_horizontal_text_icon_padding(cl->n);
         int icon_width = cl->icon ? get_icon_width(cl->icon, scale) + horizontal_padding : 0;
         int text_width = width - 2 * settings.h_padding - (cl->n->icon_position == ICON_TOP ? 0 : icon_width);
         int progress_bar_height = have_progress_bar(cl) ? settings.progress_bar_height + settings.padding : 0;
-        int max_text_height = MAX(0, settings.height.max - progress_bar_height - 2 * settings.padding);
+        int menu_height = calculate_menu_height(cl);
+        int max_text_height = MAX(0, settings.height.max - progress_bar_height
+                                  - menu_height - 2 * settings.padding);
         layout_setup_pango(cl->l, text_width, max_text_height, cl->n->word_wrap, cl->n->ellipsize, cl->n->alignment);
 }
 
@@ -327,11 +357,29 @@ static struct dimensions calculate_notification_dimensions(struct colored_layout
         if (have_progress_bar(cl))
                 dim.w = MAX(settings.progress_bar_min_width, dim.w);
 
-        dim.h = MAX(settings.height.min, dim.h);
-        dim.h = MIN(settings.height.max, dim.h);
-
         dim.w = MAX(settings.width.min, dim.w);
         dim.w = MIN(settings.width.max, dim.w);
+        cl->menu_area_width = dim.w;
+
+        // Grow dynamic-width notifications to fit the maximum useful number
+        // of columns (bounded by width.max) so buttons do not get squeezed.
+        if (settings.enable_menu && !cl->is_xmore &&
+                        menu_get_count(cl->n) > 0) {
+                int button_width = calculate_max_button_width(cl);
+                int max_per_row = calculate_menu_per_row_for_width(cl, settings.width.max);
+                int desired_per_row = MIN(menu_get_count(cl->n), max_per_row);
+                int needed = desired_per_row * button_width +
+                        (desired_per_row + 1) * settings.h_padding;
+                if (needed > dim.w) {
+                        dim.w = MIN(settings.width.max, needed);
+                        cl->menu_area_width = dim.w;
+                }
+        }
+
+        dim.h += calculate_menu_height(cl);
+
+        dim.h = MAX(settings.height.min, dim.h);
+        dim.h = MIN(settings.height.max, dim.h);
 
         cl->n->displayed_height = dim.h;
         return dim;
@@ -396,6 +444,7 @@ static struct colored_layout *layout_init_shared(cairo_t *c, struct notification
         cl->l = layout_create(c);
         cl->is_xmore = false;
         cl->n = n;
+        cl->menu_area_width = settings.width.max;
 
         // Invalid colors should never reach this point!
         assert(settings.frame_width == 0 || COLOR_VALID(COLOR(cl, frame)));
@@ -447,6 +496,9 @@ static struct colored_layout *layout_from_notification(cairo_t *c, struct notifi
                 }
                 g_error_free(err);
         }
+
+        if (settings.enable_menu)
+                menu_init(n);
 
         n->first_render = false;
         return cl;
@@ -506,9 +558,11 @@ static int layout_get_height(struct colored_layout *cl, double scale)
                 h_progress_bar = settings.progress_bar_height + settings.padding;
         }
 
+        int h_menu = calculate_menu_height(cl);
+
         return (cl->n->icon_position == ICON_TOP && cl->n->icon)
-                ? h_icon + h_text + h_progress_bar + vertical_padding
-                : MAX(h_text, h_icon) + h_progress_bar;
+                ? h_icon + h_text + h_progress_bar + vertical_padding + h_menu
+                : MAX(h_text, h_icon) + h_progress_bar + h_menu;
 }
 
 /* Attempt to make internal radius more organic.
@@ -705,6 +759,244 @@ void draw_rounded_rect(cairo_t *c, float x, float y, int width, int height, int 
         cairo_close_path(c);
 }
 
+
+static const PangoFontDescription *menu_button_font(const struct colored_layout *cl)
+{
+        if (pango_fdesc)
+                return pango_fdesc;
+        return pango_layout_get_font_description(cl->l);
+}
+
+// Measure the width of a menu button label using Pango. This handles
+// proportional fonts and unicode correctly, unlike estimating from strlen().
+static int measure_menu_label_width(const struct colored_layout *cl,
+                                    const char *label, double scale)
+{
+        if (scale <= 0)
+                scale = 1;
+
+        PangoContext *context = pango_layout_get_context(cl->l);
+        PangoLayout *layout = pango_layout_new(context);
+        pango_layout_set_font_description(layout, menu_button_font(cl));
+        pango_layout_set_text(layout, label, -1);
+
+        int width = 0;
+        int height = 0;
+        pango_layout_get_pixel_size(layout, &width, &height);
+        g_object_unref(layout);
+
+        return ceil(width / scale);
+}
+
+static int calculate_max_button_width(const struct colored_layout *cl)
+{
+        int buttons = menu_get_count(cl->n);
+        if (buttons <= 0)
+                return 0;
+
+        double scale = output ? output->get_scale() : 1;
+        int max_text_width = 0;
+        for (int i = 0; i < buttons; i++) {
+                const char *label = menu_get_label(cl->n, i);
+                if (!label)
+                        continue;
+
+                int text_width = measure_menu_label_width(cl, label, scale);
+                max_text_width = MAX(max_text_width, text_width);
+        }
+
+        int button_width = MAX(settings.menu_min_width, max_text_width + 2 * settings.padding);
+        button_width = MIN(settings.menu_max_width, button_width);
+        return button_width;
+}
+
+static int calculate_menu_per_row_for_width(const struct colored_layout *cl,
+                                           int area_width)
+{
+        int button_width = calculate_max_button_width(cl);
+        if (button_width <= 0)
+                return 0;
+
+        int per_row;
+        if (area_width <= 0) {
+                per_row = settings.menu_max_per_row;
+        } else {
+                int step = button_width + settings.h_padding;
+                if (step <= 0 || area_width <= settings.h_padding)
+                        per_row = 1;
+                else
+                        per_row = (area_width - settings.h_padding) / step;
+        }
+
+        per_row = MIN(settings.menu_max_per_row, per_row);
+        return MAX(1, per_row);
+}
+
+static int calculate_menu_per_row(const struct colored_layout *cl)
+{
+        int area_width = cl->menu_area_width > 0
+                ? cl->menu_area_width : settings.width.max;
+        return calculate_menu_per_row_for_width(cl, area_width);
+}
+
+static int calculate_menu_rows(const struct colored_layout *cl)
+{
+        int buttons = menu_get_count(cl->n);
+        if (buttons <= 0)
+                return 0;
+
+        int per_row = calculate_menu_per_row(cl);
+        if (per_row <= 0)
+                return 0;
+
+        return (buttons + per_row - 1) / per_row;
+}
+
+static int calculate_menu_height(const struct colored_layout *cl)
+{
+        if (!have_built_in_menu(cl))
+                return 0;
+
+        int rows = calculate_menu_rows(cl);
+        return rows * (settings.menu_height + settings.padding);
+}
+
+static struct color resolve_menu_color(const struct separator_color_data *color,
+                                       const struct colored_layout *cl)
+{
+        switch (color->type) {
+                case SEP_FRAME:
+                        return COLOR(cl, frame);
+                case SEP_FOREGROUND:
+                        return COLOR(cl, fg);
+                case SEP_AUTO:
+                        return calculate_foreground_color(COLOR(cl, bg));
+                case SEP_CUSTOM:
+                        return color->color;
+                default:
+                        return COLOR(cl, fg);
+        }
+}
+
+static void setup_menu_button_layout(PangoLayout *layout,
+                                     const PangoFontDescription *font,
+                                     int button_width, double scale)
+{
+        int text_width = MAX(0, button_width - 2 * settings.padding);
+
+        pango_layout_set_attributes(layout, NULL);
+        pango_layout_set_font_description(layout, font);
+        pango_layout_set_width(layout, round(text_width * scale * PANGO_SCALE));
+        // A negative height limits the layout to one line, so ellipsizing
+        // truncates instead of wrapping.
+        pango_layout_set_height(layout, -1);
+        pango_layout_set_wrap(layout, PANGO_WRAP_CHAR);
+        pango_layout_set_ellipsize(layout, PANGO_ELLIPSIZE_END);
+        pango_layout_set_alignment(layout, PANGO_ALIGN_CENTER);
+        pango_layout_set_spacing(layout, 0);
+}
+
+static bool menu_button_is_selected(const struct colored_layout *cl,
+                                    int button_index)
+{
+        return settings.menu_key_navigation &&
+                cl->n == input_get_menu_notification() &&
+                button_index == cl->n->selected_menu;
+}
+
+static void draw_built_in_menu(cairo_t *c, struct colored_layout *cl, int area_y,
+                               int area_width, double scale)
+{
+        cl->menu_area_width = area_width;
+        if (!have_built_in_menu(cl))
+                return;
+
+        int buttons = menu_get_count(cl->n);
+        int per_row = calculate_menu_per_row(cl);
+        int rows = calculate_menu_rows(cl);
+        if (buttons <= 0 || per_row <= 0 || rows <= 0)
+                return;
+
+        cl->n->menu_per_row = per_row;
+
+        struct color bg_color = resolve_menu_color(&settings.menu_bg_color, cl);
+        struct color fg_color = resolve_menu_color(&settings.menu_fg_color, cl);
+        int corner_radius = MIN(settings.corner_radius, settings.menu_height / 2);
+
+        for (int row = 0; row < rows; row++) {
+                int buttons_in_row = MIN(buttons - row * per_row, per_row);
+                int stretch_width =
+                        (area_width - settings.h_padding * (buttons_in_row + 1))
+                        / buttons_in_row;
+                int button_width = CLAMP(stretch_width,
+                                         settings.menu_min_width,
+                                         settings.menu_max_width);
+                if (button_width < 1)
+                        button_width = 1;
+
+                int row_width = buttons_in_row * button_width +
+                        settings.h_padding * (buttons_in_row + 1);
+                int row_start = row_width < area_width
+                        ? (area_width - row_width) / 2 : 0;
+
+                setup_menu_button_layout(cl->l, menu_button_font(cl), button_width, scale);
+
+                for (int col = 0; col < buttons_in_row; col++) {
+                        int button_index = row * per_row + col;
+                        const char *label = menu_get_label(cl->n, button_index);
+                        if (!label)
+                                continue;
+
+                        int x = row_start + settings.h_padding +
+                                col * (button_width + settings.h_padding);
+                        int y = area_y + row * (settings.menu_height + settings.padding);
+                        bool selected = menu_button_is_selected(cl, button_index);
+
+                        menu_set_position(cl->n, button_index,
+                                          settings.frame_width + x,
+                                          cl->n->displayed_top + y,
+                                          button_width, settings.menu_height);
+
+                        if (selected) {
+                                draw_rounded_rect(c, x, y, button_width, settings.menu_height,
+                                                  corner_radius, scale, settings.corners);
+                                cairo_set_source_rgba(c, fg_color.r, fg_color.g,
+                                                      fg_color.b, fg_color.a);
+                                cairo_fill(c);
+                        } else {
+                                draw_rounded_rect(c, x, y, button_width, settings.menu_height,
+                                                  corner_radius, scale, settings.corners);
+                                cairo_set_source_rgba(c, bg_color.r, bg_color.g, bg_color.b, bg_color.a);
+                                cairo_fill(c);
+
+                                if (settings.menu_frame_width > 0) {
+                                        draw_rounded_rect(c, x, y, button_width, settings.menu_height,
+                                                          corner_radius, scale, settings.corners);
+                                        cairo_set_source_rgba(c, settings.menu_frame_color.r,
+                                                              settings.menu_frame_color.g,
+                                                              settings.menu_frame_color.b,
+                                                              settings.menu_frame_color.a);
+                                        cairo_set_line_width(c, settings.menu_frame_width * scale);
+                                        cairo_stroke(c);
+                                }
+                        }
+
+                        pango_layout_set_text(cl->l, label, -1);
+                        int text_height = 0;
+                        get_text_size(cl->l, NULL, &text_height, scale);
+                        int text_y = y + (settings.menu_height - text_height) / 2;
+                        struct color text_color = selected ? COLOR(cl, bg) : fg_color;
+
+                        cairo_set_source_rgba(c, text_color.r, text_color.g,
+                                              text_color.b, text_color.a);
+                        cairo_move_to(c, round((x + settings.padding) * scale),
+                                      round(text_y * scale));
+                        pango_cairo_update_layout(c, cl->l);
+                        pango_cairo_show_layout(c, cl->l);
+                }
+        }
+}
+
 static cairo_surface_t *render_background(cairo_surface_t *srf,
                                           struct colored_layout *cl,
                                           struct colored_layout *cl_next,
@@ -790,10 +1082,12 @@ static void render_content(cairo_t *c, struct colored_layout *cl, int width, int
         layout_setup(cl, width, height, scale);
 
         // NOTE: Includes paddings!
-        int h_without_progress_bar = height;
-        if (have_progress_bar(cl)) {
-                h_without_progress_bar -= settings.progress_bar_height + settings.padding;
-        }
+        int h_text_and_icon = height;
+        if (have_progress_bar(cl))
+                h_text_and_icon -= settings.progress_bar_height + settings.padding;
+
+        if (have_built_in_menu(cl))
+                h_text_and_icon -= calculate_menu_height(cl);
 
         int text_h = 0;
         if (!cl->n->hide_text) {
@@ -805,9 +1099,9 @@ static void render_content(cairo_t *c, struct colored_layout *cl, int width, int
             text_y = settings.padding;
 
         if (settings.vertical_alignment == VERTICAL_CENTER) {
-                text_y = h_without_progress_bar / 2 - text_h / 2;
+                text_y = h_text_and_icon / 2 - text_h / 2;
         } else if (settings.vertical_alignment == VERTICAL_BOTTOM) {
-                text_y = h_without_progress_bar - settings.padding - text_h;
+                text_y = h_text_and_icon - settings.padding - text_h;
                 if (text_y < 0) text_y = settings.padding;
         } // else VERTICAL_TOP
 
@@ -873,7 +1167,7 @@ static void render_content(cairo_t *c, struct colored_layout *cl, int width, int
                 unsigned int frame_width = settings.progress_bar_frame_width,
                              progress_width = MIN(width - 2 * settings.h_padding, settings.progress_bar_max_width),
                              progress_height = settings.progress_bar_height - frame_width,
-                             frame_y = h_without_progress_bar,
+                             frame_y = h_text_and_icon,
                              progress_width_without_frame = progress_width - 2 * frame_width,
                              progress_width_1 = progress_width_without_frame * progress / 100,
                              progress_width_2 = progress_width_without_frame - 1,
@@ -929,6 +1223,14 @@ static void render_content(cairo_t *c, struct colored_layout *cl, int width, int
                                 scale, settings.progress_bar_corners);
                 cairo_stroke(c);
         }
+
+        if (have_built_in_menu(cl)) {
+                int y = h_text_and_icon;
+                if (have_progress_bar(cl))
+                        y += settings.progress_bar_height + settings.padding;
+                draw_built_in_menu(c, cl, y, width, scale);
+        }
+
 }
 
 static struct dimensions layout_render(cairo_surface_t *srf,
@@ -938,6 +1240,7 @@ static struct dimensions layout_render(cairo_surface_t *srf,
                                        enum corner_pos corners)
 {
         double scale = output->get_scale();
+        cl->menu_area_width = MAX(0, dim.w - 2 * settings.frame_width);
         const int cl_h = layout_get_height(cl, scale);
 
         int bg_width = 0;
@@ -1049,6 +1352,8 @@ void draw(void)
                 else if (!cl_next)
                         corners |= (settings.corners & C_BOT) | _C_LAST;
 
+                cl_this->n->displayed_top = dim.y
+                        + ((corners & (C_TOP | _C_FIRST)) ? settings.frame_width : 0);
                 dim = layout_render(image_surface, cl_this, cl_next, dim, corners);
                 corners &= ~(C_TOP | _C_FIRST);
         }

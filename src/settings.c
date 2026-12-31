@@ -185,6 +185,28 @@ void check_and_correct_settings(struct settings *s) {
                 }
         }
 
+        // check sanity of the built-in action menu options
+        {
+                if (s->menu_height <= 0) {
+                        DIE("setting menu_height must be greater than 0");
+                }
+                if (s->menu_min_width <= 0 || s->menu_max_width <= 0) {
+                        DIE("setting menu_min_width and menu_max_width must be greater than 0");
+                }
+                if (s->menu_max_width < s->menu_min_width) {
+                        DIE("setting menu_max_width is smaller than menu_min_width");
+                }
+                if (s->menu_max_per_row < 1) {
+                        DIE("setting menu_max_per_row must be at least 1");
+                }
+                if (s->menu_max_rows < 1) {
+                        DIE("setting menu_max_rows must be at least 1");
+                }
+                if (s->menu_frame_width < 0) {
+                        DIE("setting menu_frame_width does not support negative values");
+                }
+        }
+
         // check lengths
         if (s->width.min == INT_MIN) {
                 s->width.min = 0;
