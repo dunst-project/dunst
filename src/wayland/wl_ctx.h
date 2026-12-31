@@ -11,6 +11,7 @@
 #define DUNST_WL_PRIVATE_H_
 
 #include <stdbool.h>
+#include <stdint.h>
 #include <glib.h>
 
 #include <wayland-client.h>
@@ -29,6 +30,7 @@ struct wl_ctx {
         struct wl_compositor *compositor;
         struct wl_shm *shm;
         struct zwlr_layer_shell_v1 *layer_shell;
+        uint32_t layer_shell_version;
         struct xdg_wm_base *xdg_shell;
 
         struct wl_list outputs; /* list of struct dunst_output */

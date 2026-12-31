@@ -335,6 +335,39 @@
     mouse_middle_click = do_action, close_current
     mouse_right_click = close_all
 
+    ### Action menu
+
+    # Draw the actions of a notification as clickable buttons inside the
+    # notification. If the actions do not fit into menu_max_rows or the
+    # notification height, the built-in menu is not shown and the actions
+    # remain available through the regular context menu.
+    enable_menu = false
+
+    # Use the arrow keys to move the focus between the buttons and Enter to
+    # invoke the focused action.
+    menu_key_navigation = true
+
+    # Height of each menu button.
+    menu_height = 30
+
+    # Minimum and maximum width of a menu button. Button labels that don't fit
+    # are ellipsized.
+    menu_min_width = 50
+    menu_max_width = 100
+
+    # Maximum number of buttons per row and maximum number of rows.
+    menu_max_per_row = 4
+    menu_max_rows = 5
+
+    # Width and color of the frame around menu buttons.
+    menu_frame_width = 1
+    menu_frame_color = "#000000"
+
+    # Background and text color of menu buttons. Possible values are
+    # "foreground", "frame", or a color like "#000000".
+    menu_bg_color = frame
+    menu_fg_color = foreground
+
 # Experimental features that may or may not work correctly. Do not expect them
 # to have a consistent behaviour across releases.
 [experimental]
