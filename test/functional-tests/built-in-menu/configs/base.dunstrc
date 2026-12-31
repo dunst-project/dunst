@@ -1,0 +1,43 @@
+[global]
+font = Monospace 10
+width = 400
+height = (0, 300)
+origin = top-left
+offset = (20, 20)
+frame_width = 3
+padding = 8
+horizontal_padding = 8
+separator_height = 2
+corner_radius = 6
+corners = all
+indicate_hidden = no
+progress_bar = true
+enable_menu = true
+menu_height = 30
+menu_min_width = 50
+menu_max_width = 120
+menu_max_per_row = 4
+menu_max_rows = 5
+menu_frame_width = 1
+menu_frame_color = "#e95420"
+menu_bg_color = "#e9542026"
+menu_fg_color = foreground
+scale = 1
+
+[urgency_low]
+background = "#1f1b18"
+foreground = "#d7cfc4"
+frame_color = "#aea79f"
+timeout = 0
+
+[urgency_normal]
+background = "#2c001e"
+foreground = "#f7f2ec"
+frame_color = "#e95420"
+timeout = 0
+
+[urgency_critical]
+background = "#77216f"
+foreground = "#fff3e6"
+frame_color = "#f99b11"
+timeout = 0
